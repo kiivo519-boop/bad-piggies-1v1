@@ -285,7 +285,8 @@ namespace BadPiggiesVersus
             int armor = 1;
             BasePart.PartType t = part.m_partType;
             if (t == BasePart.PartType.MetalFrame || t == BasePart.PartType.MetalWing || t == BasePart.PartType.MetalTail || t == ModParts.Track) armor++;
-            if (t == ModParts.Door) armor += 2;
+            if (t == ModParts.Door || t == ModParts.Ram) armor += 2;
+            if (t == ModParts.Saw) armor++;
             if (t == BasePart.PartType.Pig || (part.enclosedPart != null && part.enclosedPart.m_partType == BasePart.PartType.Pig)) armor++;
             return armor;
         }
@@ -309,8 +310,9 @@ namespace BadPiggiesVersus
             if (part != null) { near.Remove(part); near.Insert(0, part); }
             for (int i = 0; i < near.Count && i < ShellParts; i++) if (near[i] != null) Hit(near[i]);
         }
-        private static void Hit(BasePart part)
+        public static void Hit(BasePart part)
         {
+            if (part == null) return;
             if (part is TNT) { ((TNT)part).Explode(); return; }
             if (part.enclosedPart is TNT) { ((TNT)part.enclosedPart).Explode(); return; }
             if (part is Balloon) { ((Balloon)part).Pop(); return; }
@@ -325,6 +327,8 @@ namespace BadPiggiesVersus
         // Nothing in the game's levels uses this built-in layer, and wheels do not feel it either.
         public const int Layer = 2;
         private static bool ready; private static float next;
+        private static readonly Dictionary<Contraption, float> released = new Dictionary<Contraption, float>();
+        public static void Released(Contraption c, float time) { released[c] = Time.time + time; }
         public static void Tick(bool solid, Contraption a, Contraption b)
         {
             if (Time.time < next) return;
@@ -339,6 +343,7 @@ namespace BadPiggiesVersus
         private static void Drop(Contraption c)
         {
             if (c == null || !c.isRunning || c.FindPig() == null) return;
+            float until; if (released.TryGetValue(c, out until)) { if (Time.time < until) return; released.Remove(c); }
             foreach (BasePart part in c.Parts)
                 if (part != null && !(part is Rope) && part.gameObject.layer != Layer && part.m_partType != BasePart.PartType.Pig && !c.IsConnectedToPig(part, null)) Move(part.transform);
         }

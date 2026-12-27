@@ -74,6 +74,8 @@ namespace BadPiggiesVersus
                 case BasePart.PartType.MetalFrame: return 40;
                 case ModParts.Gun: return 3;
                 case ModParts.Mortar: return 2;
+                case ModParts.Ram: return 6;
+                case ModParts.Saw: return 4;
                 case ModParts.Gear: return 1;
                 case BasePart.PartType.KingPig:
                 case BasePart.PartType.Egg:

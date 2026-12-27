@@ -10,8 +10,9 @@ namespace BadPiggiesVersus
     // joints, engines, buttons and saves treat them like any other part.
     public static class ModParts
     {
-        public const BasePart.PartType Gun = (BasePart.PartType)42, Gear = (BasePart.PartType)43, Track = (BasePart.PartType)44, Mortar = (BasePart.PartType)45, Door = (BasePart.PartType)46;
-        public const int Last = 46;
+        public const BasePart.PartType Gun = (BasePart.PartType)42, Gear = (BasePart.PartType)43, Track = (BasePart.PartType)44, Mortar = (BasePart.PartType)45, Door = (BasePart.PartType)46,
+            Ram = (BasePart.PartType)47, Saw = (BasePart.PartType)48, FirstDetach = (BasePart.PartType)49;
+        public const int Last = 52;
         private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         private static readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();
         private static GameObject shelf;
@@ -77,10 +78,14 @@ namespace BadPiggiesVersus
             shelf = new GameObject("VersusParts"); shelf.SetActive(false); UnityEngine.Object.DontDestroyOnLoad(shelf);
             Add<GunPart>(data, Gun, "gun_icon"); Add<GearPart>(data, Gear, "gear"); Add<TrackPart>(data, Track, "track_icon");
             Add<MortarPart>(data, Mortar, "mortar_icon"); Add<DoorPart>(data, Door, "door_icon");
+            Add<RamPart>(data, Ram, "ram_icon"); Add<SawPart>(data, Saw, "saw_icon");
+            for (int i = 0; i < 4; i++) Add<DetachPart>(data, FirstDetach + i, "detach" + i);
             // The pig has an opinion about every part it sees placed.
             Dictionary<BasePart.PartType, GameData.PartReaction> moods = (Dictionary<BasePart.PartType, GameData.PartReaction>)typeof(GameData).GetField("m_partReactions", Hidden).GetValue(data);
             moods[Gun] = new GameData.PartReaction(20, 15); moods[Gear] = new GameData.PartReaction(8, 0); moods[Track] = new GameData.PartReaction(15, 0);
             moods[Mortar] = new GameData.PartReaction(20, 20); moods[Door] = new GameData.PartReaction(5, 0);
+            moods[Ram] = new GameData.PartReaction(15, 5); moods[Saw] = new GameData.PartReaction(10, 25);
+            for (int i = 0; i < 4; i++) moods[FirstDetach + i] = new GameData.PartReaction(5, 5);
         }
         private static void Add<T>(GameData data, BasePart.PartType type, string icon) where T : ModPart
         {
@@ -91,13 +96,19 @@ namespace BadPiggiesVersus
             Sprite sprite = picture.AddComponent<Sprite>();
             sprite.m_id = Data(icon, 1, 1).id; sprite.m_updateCollider = false;
             T part = o.AddComponent<T>();
-            part.Setup(); part.m_partType = type; part.m_constructionIconSprite = sprite;
+            DetachPart separator = part as DetachPart;
+            if (separator != null) separator.Setup(type - FirstDetach); else part.Setup();
+            part.m_partType = type; part.m_constructionIconSprite = sprite;
             data.m_parts.Add(o);
         }
         public static void Order(Dictionary<BasePart.PartType, int> order)
         {
-            // Right after the pig, frames and wheels, where they are easy to find.
-            order[Gun] = -5; order[Mortar] = -4; order[Door] = -3; order[Gear] = -2; order[Track] = -1;
+            // The pig and the frames stay first, then come the new parts, then everything else.
+            if (order.ContainsKey(Gun)) return;
+            int frames; if (!order.TryGetValue(BasePart.PartType.MetalFrame, out frames)) frames = -1;
+            foreach (BasePart.PartType key in new List<BasePart.PartType>(order.Keys)) if (order[key] > frames) order[key] += 20;
+            BasePart.PartType[] mine = { Track, Gear, Gun, Mortar, Ram, Saw, Door, FirstDetach, FirstDetach + 1, FirstDetach + 2, FirstDetach + 3 };
+            for (int i = 0; i < mine.Length; i++) order[mine[i]] = frames + 1 + i;
         }
 
         public static float Tnt(string field)
@@ -123,6 +134,9 @@ namespace BadPiggiesVersus
             AddButton(buttons, source, Gun, BasePart.Direction.Left, "gun_button", -1);
             AddButton(buttons, source, Mortar, BasePart.Direction.Right, "mortar_button", 1);
             AddButton(buttons, source, Mortar, BasePart.Direction.Left, "mortar_button", -1);
+            foreach (BasePart.Direction d in new BasePart.Direction[] { BasePart.Direction.Right, BasePart.Direction.Left, BasePart.Direction.Up, BasePart.Direction.Down })
+                AddButton(buttons, source, Saw, d, "saw_button", 1);
+            for (int i = 0; i < 4; i++) AddButton(buttons, source, FirstDetach + i, BasePart.Direction.Right, "detach" + i + "_button", 1);
             AddButton(buttons, source, Gear, BasePart.Direction.Right, "gear_button", 1);
             AddButton(buttons, source, Track, BasePart.Direction.Right, "track_button", 1);
             return true;

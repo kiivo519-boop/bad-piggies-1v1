@@ -47,6 +47,44 @@ def plate():
     im.paste(st,(0,0),m)
     for x in (34,W-34): d.ellipse((x-8,26,x+8,42),fill=(84,88,94,255)); d.ellipse((x-6,24,x+2,32),fill=(220,224,228,255))
     d.line((34,64,W-34,64),fill=(104,108,114,255),width=6); d.line((34,72,W-34,72),fill=(196,200,205,255),width=5); return im
+def ram():
+    # A steel spike on a riveted base, pointing right.
+    im,d=canvas(1.3,1.0); cy=160
+    shaded(im,box((26,cy-112,96,cy+112),14),DARK)
+    shaded(im,shape([(88,cy-92),(150,cy-84),(396,cy-10),(396,cy+10),(150,cy+84),(88,cy+92)]),STEEL)
+    d.polygon([(100,cy-74),(150,cy-68),(372,cy-8),(150,cy-34),(100,cy-40)],fill=(236,239,242,255))
+    for x in (148,226): d.line((x,cy-(84-(x-148)*0.3),x,cy+(84-(x-148)*0.3)),fill=(74,78,84,255),width=9)
+    for y in (cy-78,cy,cy+78): d.ellipse((48,y-13,74,y+13),fill=(196,200,205,255),outline=(44,44,46,255),width=5)
+    return im
+def blade():
+    im,d=canvas(1.2,1.2); c=192; n=14; pts=[]
+    for k in range(n):
+        a=2*math.pi*k/n; pts+= [(c+176*math.cos(a),c+176*math.sin(a)),(c+136*math.cos(a+0.30),c+136*math.sin(a+0.30))]
+    shaded(im,shape(pts),[(226,230,234),(172,177,183),(132,137,144)],10)
+    d.ellipse((c-104,c-104,c+104,c+104),outline=(112,117,124,255),width=7)
+    for k in range(4):
+        a=math.pi/4+k*math.pi/2; x,y=c+72*math.cos(a),c+72*math.sin(a); d.ellipse((x-17,y-17,x+17,y+17),fill=(70,73,79,255))
+    shaded(im,ball((c-36,c-36,c+36,c+36)),[(240,96,70),(206,40,30),(140,20,18)],10); d.ellipse((c-10,c-10,c+10,c+10),fill=(44,44,46,255)); return im
+def saw_arm():
+    im,d=canvas(1,1); shaded(im,box((38,96,238,224),26),[(250,206,84),(232,170,46),(176,116,24)]); d.rounded_rectangle((56,108,220,122),6,fill=(255,238,168,255))
+    for x in (74,): d.ellipse((x-11,149,x+11,171),fill=(90,64,20,255))
+    return im
+def saw_icon():
+    im,_=canvas(1.6,1.6); a=saw_arm(); im.alpha_composite(a,(20,96)); im.alpha_composite(blade(),(118,64)); return im.resize((U,U),Image.LANCZOS)
+def detach(colour):
+    # Same look as the mobile game's separators: a coloured ring around a grey hub.
+    im,d=canvas(1,1); c=160
+    d.ellipse((c-86,c-86,c+86,c+86),fill=(74,75,78,255)); d.ellipse((c-70,c-70,c+70,c+70),fill=colour+(255,))
+    d.ellipse((c-27,c-27,c+27,c+27),fill=(74,75,78,255))
+    d.line((c+30,c-46,c+47,c-30),fill=WH,width=9); d.line((c-42,c+28,c-30,c+42),fill=WH,width=9)
+    for x,y in ((c+30,c-46),(c+47,c-30),(c-42,c+28),(c-30,c+42)): d.ellipse((x-4,y-4,x+4,y+4),fill=WH)
+    return im
+def detach_button(colour):
+    im=detach(colour); o,_=canvas(1,1); big=im.crop((60,60,260,260)).resize((250,250),Image.LANCZOS); o.alpha_composite(big,(35,35)); return o
+def saw_glyph(d):
+    c=160; pts=[]
+    for k in range(12): a=2*math.pi*k/12; pts+=[(c+136*math.cos(a),c+136*math.sin(a)),(c+100*math.cos(a+.33),c+100*math.sin(a+.33))]
+    d.polygon(pts,fill=WH); d.ellipse((c-44,c-44,c+44,c+44),fill=(255,255,255,0)); d.ellipse((c-20,c-20,c+20,c+20),fill=WH)
 def door():
     im,_=canvas(1,1); h=plate(); im.alpha_composite(h,((U-h.width)//2,0)); im.alpha_composite(h.transpose(Image.FLIP_TOP_BOTTOM),((U-h.width)//2,U//2)); return im
 def disc():
@@ -116,6 +154,8 @@ def square(im):
     s=max(im.size); o=Image.new('RGBA',(s,s),(0,0,0,0)); o.alpha_composite(im,((s-im.width)//2,(s-im.height)//2)); return o.resize((U,U),Image.LANCZOS)
 g=gun(); save(g,'gun'); save(square(g),'gun_icon'); save(glyph(gun_glyph),'gun_button')
 m=mortar(); save(m,'mortar'); save(square(m.rotate(0)).rotate(40,Image.BICUBIC),'mortar_icon'); save(glyph(mortar_glyph),'mortar_button'); save(shell(),'shell')
+r=ram(); save(r,'ram'); save(square(r),'ram_icon'); save(blade(),'blade'); save(saw_arm(),'saw_arm'); save(saw_icon(),'saw_icon'); save(glyph(saw_glyph),'saw_button')
+for i,q in enumerate([(240,238,44),(252,70,36),(32,122,250),(68,184,32)]): save(detach(q),'detach%d'%i); save(detach_button(q),'detach%d_button'%i)
 save(plate(),'plate'); save(door(),'door_icon'); save(disc(),'disc')
 a,b=lever(True),lever(False); save(a,'gear'); save(b,'gear_back'); save(lever_glyph(),'gear_button')
 for i in range(3): save(track(i),'track%d'%i)
@@ -127,7 +167,7 @@ for y in range(320):
         if q<1: k=(1-q)**1.6; core=max(0,1-q*2.6); px[x,y]=(int(40+215*core),int(210+45*core),255,int(255*min(1,k*1.9)))
 save(im,'shot')
 s=Image.new('RGBA',(1500,480),(96,150,200,255)); x=10
-for n in ('gun','mortar','shell','plate','door_icon','disc','gear','track1'): i=Image.open(OUT+'/'+n+'.png'); s.alpha_composite(i,(x,20)); x+=i.width+16
+for n in ('gun','ram','blade','saw_arm','saw_icon','detach0','detach1','detach2','detach3'): i=Image.open(OUT+'/'+n+'.png'); s.alpha_composite(i,(x,20)); x+=i.width+16
 x=10
-for n in ('gun_icon','mortar_icon','track_icon','gun_button','mortar_button','gear_button','track_button','shot'): i=Image.open(OUT+'/'+n+'.png'); s.alpha_composite(i,(x,240)); x+=i.width+16
+for n in ('ram_icon','saw_button','detach0_button','detach1_button','mortar_icon','door_icon'): i=Image.open(OUT+'/'+n+'.png'); s.alpha_composite(i,(x,240)); x+=i.width+16
 s.save(os.environ['SHEET'])
