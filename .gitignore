@@ -1,0 +1,7 @@
+*.log
+CoopLogs/
+CoopSaves/
+Assembly-CSharp*.dll
+UnityEngine.dll
+mainData
+*.assets
