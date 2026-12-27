@@ -18,6 +18,29 @@ namespace BadPiggiesVersus
         private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         private const int MaxParts = 200;
 
+        public const int Columns = 12, Rows = 8;
+        // Runs while the level wakes up, before it measures its grid and reads its parts.
+        public static void Prepare(LevelManager level)
+        {
+            List<int> rows = new List<int>();
+            for (int i = 0; i < Rows; i++) rows.Add((1 << Columns) - 1);
+            level.m_constructionGridRows = rows;
+            level.m_secondStarConstructionGridRows = new List<int>(rows);
+            ModParts.Register();
+        }
+        // Breaks every joint of one part, including the one that holds a pig inside its frame.
+        public static void Detach(BasePart part)
+        {
+            bool any = false;
+            foreach (object entry in (System.Collections.IEnumerable)Joints.GetValue(part.contraption))
+            {
+                Type t = entry.GetType(); Joint joint = (Joint)t.GetField("joint").GetValue(entry);
+                if (joint == null || ((BasePart)t.GetField("partA").GetValue(entry) != part && (BasePart)t.GetField("partB").GetValue(entry) != part)) continue;
+                UnityEngine.Object.Destroy(joint); any = true;
+            }
+            if (any && part.gameObject.activeInHierarchy) part.OnJointBreak(0);
+        }
+
         public static void Load(string id)
         {
             GameManager game = GameManager.Instance;
@@ -47,16 +70,14 @@ namespace BadPiggiesVersus
             switch (type)
             {
                 case BasePart.PartType.Pig: return 1;
-                case BasePart.PartType.WoodenFrame: return 20;
-                case BasePart.PartType.MetalFrame: return 10;
-                case BasePart.PartType.TNT: return 4;
-                case BasePart.PartType.Engine:
-                case BasePart.PartType.EngineSmall:
-                case BasePart.PartType.EngineBig: return 2;
+                case BasePart.PartType.WoodenFrame: return 60;
+                case BasePart.PartType.MetalFrame: return 40;
+                case ModParts.Gun: return 3;
+                case ModParts.Gear: return 1;
                 case BasePart.PartType.KingPig:
                 case BasePart.PartType.Egg:
                 case BasePart.PartType.Unknown: return 0;
-                default: return 4;
+                default: return 20;
             }
         }
 
@@ -95,7 +116,7 @@ namespace BadPiggiesVersus
                 row.X = r.ReadSByte(); row.Y = r.ReadSByte(); row.Type = r.ReadByte();
                 int orientation = r.ReadByte();
                 row.Rotation = orientation & 3; row.Flipped = (orientation & 4) != 0;
-                if (orientation > 7 || row.Type <= 0 || row.Type >= (int)BasePart.PartType.MAX || Math.Abs(row.X) > 40 || row.Y < 0 || row.Y > 40)
+                if (orientation > 7 || row.Type <= 0 || (row.Type >= (int)BasePart.PartType.MAX && !ModParts.Is((BasePart.PartType)row.Type)) || Math.Abs(row.X) > 40 || row.Y < 0 || row.Y > 40)
                     throw new FormatException("Invalid part");
                 int n; used.TryGetValue(row.Type, out n); used[row.Type] = ++n;
                 if (n > Stock((BasePart.PartType)row.Type)) throw new FormatException("Part limit " + row.Type);

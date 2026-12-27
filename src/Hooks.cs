@@ -40,10 +40,14 @@ namespace BadPiggiesVersus
         public static int Component(BasePart part)
         { return part.ConnectedComponent + (M != null && M.IsRight(part) ? 100000 : 0); }
 
-        // Powered wheels always push to the right. The right-hand vehicle faces left.
-        public static Vector3 WheelForward(BasePart part) { return M != null && M.IsRight(part) ? -Vector3.forward : Vector3.forward; }
-        public static Vector3 WheelRight(Transform t, BasePart part) { return M != null && M.IsRight(part) ? -t.right : t.right; }
-        public static float WheelTurn(BasePart part) { return M != null && M.IsRight(part) ? 360f : -360f; }
+        public static void BeforeLevel(LevelManager level) { if (InArena()) Arena.Prepare(level); }
+        public static void PartOrder(System.Collections.Generic.Dictionary<BasePart.PartType, int> order) { ModParts.Order(order); }
+
+        // Powered wheels always push to the right. The right-hand vehicle faces left, and the lever reverses either.
+        private static bool Leftward(BasePart part) { return (M != null && M.IsRight(part)) ^ GearPart.Reversed(part); }
+        public static Vector3 WheelForward(BasePart part) { return Leftward(part) ? -Vector3.forward : Vector3.forward; }
+        public static Vector3 WheelRight(Transform t, BasePart part) { return Leftward(part) ? -t.right : t.right; }
+        public static float WheelTurn(BasePart part) { return Leftward(part) ? 360f : -360f; }
 
         public static Rect ExpandView(Rect box) { return M == null ? box : M.ExpandView(box); }
     }

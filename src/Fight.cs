@@ -82,6 +82,7 @@ namespace BadPiggiesVersus
                 if (rightMachine != null) Destroy(rightMachine.gameObject);
                 applying = false;
             }
+            Shot.Clear(); Damage.Reset();
             Phase = Phase.Fighting; winner = -1; started = Time.time; nextSend = 0;
             statesReceived = errorCount = 0; errorSum = errorMax = 0;
             mine = theirs = null;
@@ -122,6 +123,9 @@ namespace BadPiggiesVersus
             pigs[side] = c.FindPig();
             pigInside[side] = pigs[side] != null && pigs[side].enclosedInto != null;
         }
+
+        public BasePart OpponentOf(BasePart part)
+        { return Phase == Phase.Building ? null : pigs[IsRight(part) ? 0 : 1]; }
 
         private bool Lost(int side)
         {
@@ -247,6 +251,7 @@ namespace BadPiggiesVersus
         }
         private void LeaveFight()
         {
+            Shot.Clear(); Damage.Reset();
             Phase = Phase.Building; own = enemy = null; pigs[0] = pigs[1] = null;
             parts.Clear(); sides.Clear(); indices.Clear(); bodies.Clear(); targets.Clear(); joints.Clear(); broken.Clear();
         }

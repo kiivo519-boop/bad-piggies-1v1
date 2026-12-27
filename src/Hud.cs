@@ -12,7 +12,7 @@ namespace BadPiggiesVersus
         private const string DefaultArena = "S-F";
         // Where the two vehicles stand, measured from the sandbox's own starting place.
         private static float LeftOffset(string arena) { return arena == "S-F" ? 38 : 0; }
-        private static float RightOffset(string arena) { return arena == "S-F" ? 60 : 24; }
+        private static float RightOffset(string arena) { return arena == "S-F" ? 64 : 26; }
 
         private sealed class Label
         {
@@ -75,15 +75,33 @@ namespace BadPiggiesVersus
             if (banner == null)
             {
                 banner = Text(null, HudPoint(0.5f, 0.66f, 1.5f), TextSize * 2.4f, Color.white);
-                status = Text(null, HudPoint(0.5f, 0.85f, 1.5f), TextSize * 0.8f, Color.white);
-                score = Text(null, HudPoint(0.5f, 0.94f, 1.5f), TextSize * 1.2f, new Color(1, 0.87f, 0.2f));
+                status = Text(null, HudPoint(0.5f, 0.895f, 1.5f), TextSize * 0.8f, Color.white);
+                score = Text(null, HudPoint(0.5f, 0.955f, 1.5f), TextSize * 1.2f, new Color(1, 0.87f, 0.2f));
             }
+            if (!buttonsReady) buttonsReady = ModParts.AddButtons(); else ModParts.TickButtons();
+            if (!zoomed) zoomed = FitGrid();
             banner.Set(Time.realtimeSinceStartup < bannerUntil ? bannerText : "");
             score.Set(Connected ? "you  " + Score[LocalSide] + " - " + Score[1 - LocalSide] + "  rival" : "");
             LevelManager.GameState state = level.gameState;
             status.Set(state != LevelManager.GameState.Building ? "" : !Connected ? (Waiting ? "Waiting for rival..." : "Practice")
                 : mine != null ? "Ready! Waiting for rival..." : theirs != null ? "Rival is ready! Press OK" : "Build a machine and press OK");
             Tidy(state);
+        }
+        private bool buttonsReady, zoomed;
+        // The bigger grid needs a slightly wider look while building.
+        private static bool FitGrid()
+        {
+            IngameCamera eye = WPFMonoBehaviour.ingameCamera;
+            if (eye == null) return false;
+            FieldInfo zoom = typeof(IngameCamera).GetField("m_cameraBuildZoom", BindingFlags.Instance | BindingFlags.NonPublic);
+            CameraPreview path = eye.GetComponent<CameraPreview>();
+            float old = (float)zoom.GetValue(eye);
+            if (path == null || path.m_controlPoints.Count == 0 || old <= 0) return false;
+            float grown = old * 1.3f;
+            zoom.SetValue(eye, grown);
+            path.m_controlPoints[path.m_controlPoints.Count - 1].position += new Vector2(0.5f, 0.1f);
+            path.m_controlPoints[path.m_controlPoints.Count - 1].zoom = grown;
+            return true;
         }
         // A paused or star-collecting screen makes no sense in a live fight.
         private void Tidy(LevelManager.GameState state)

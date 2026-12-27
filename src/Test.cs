@@ -69,6 +69,7 @@ namespace BadPiggiesVersus
                     break;
                 }
                 case "LAG": testLag = Single.Parse(a[1]) / 1000; break;
+                case "WHERE": Log("WHERE pig=" + level.contraptionRunning.FindPig().transform.position + " tilt=" + level.contraptionRunning.FindPig().rigidbody.velocity + " tntImpulse=" + ModParts.Tnt("impulse") + " tntRadius=" + ModParts.Tnt("radius")); break;
                 case "MESSAGE": GameObject.Find(a[1]).SendMessage(a[2]); break;
                 default: Log("TEST_UNKNOWN"); break;
             }

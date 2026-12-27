@@ -49,6 +49,13 @@ Guard (Method 'Contraption' 'SaveContraption' 0) 'InArena' @()
 Guard (Method 'TNT' 'Explode' 0) 'BlockExplode' @($op::Ldarg_0)
 Guard (Method 'Balloon' 'Pop' 0) 'BlockPop' @($op::Ldarg_0)
 Guard (Method 'Goal' 'OnTriggerEnter' 1) 'InArena' @()
+$loaded=Method 'LevelManager' 'OnDataLoaded' 0
+$il=$loaded.Body.GetILProcessor(); $first=$loaded.Body.Instructions[0]
+$il.InsertBefore($first,$il.Create($op::Ldarg_0)); $il.InsertBefore($first,$il.Create($op::Call,(Hook 'BeforeLevel')))
+$selector=Method 'PartSelector' 'SetParts' 1
+$il=$selector.Body.GetILProcessor(); $first=$selector.Body.Instructions[0]
+$orderField=($module.Types | Where-Object Name -eq 'PartSelector').Fields | Where-Object Name -eq 'm_partOrder'
+$il.InsertBefore($first,$il.Create($op::Ldarg_0)); $il.InsertBefore($first,$il.Create($op::Ldfld,$orderField)); $il.InsertBefore($first,$il.Create($op::Call,(Hook 'PartOrder')))
 $count=Method 'LevelManager' 'GetPartTypeCount' 1
 $il=$count.Body.GetILProcessor(); $first=$count.Body.Instructions[0]
 $il.InsertBefore($first,$il.Create($op::Call,(Hook 'InArena'))); $il.InsertBefore($first,$il.Create($op::Brfalse,$first))

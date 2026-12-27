@@ -11,7 +11,7 @@ namespace BadPiggiesVersus
     // This class never calls Unity APIs. One worker owns all sockets.
     public sealed class NetworkSession
     {
-        public const int Protocol = 11; // 1v1 wire format; co-op builds used 1-3
+        public const int Protocol = 12; // 1v1 wire format; co-op builds used 1-3
         private const int MaxFrame = 16384;
         private readonly string instance;
         private readonly Queue<string> commands = new Queue<string>();

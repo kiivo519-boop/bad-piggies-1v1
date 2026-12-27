@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace BadPiggiesVersus
 {
-    public enum Msg : byte { Arena = 1, Machine, Start, Touch, Engines, Boom, Pop, Break, State, Result, Back, Surrender }
+    public enum Msg : byte { Arena = 1, Machine, Start, Touch, Engines, Boom, Pop, Break, State, Result, Back, Surrender, Impact }
     public enum Phase { Building, Fighting, Finished }
 
     // Both computers run the game's real physics for both vehicles. The host decides what breaks,
@@ -116,7 +116,7 @@ namespace BadPiggiesVersus
         private void OnLevelWasLoaded(int index)
         {
             Log("SCENE " + Application.loadedLevelName);
-            HudReset();
+            HudReset(); Shot.Clear(); buttonsReady = zoomed = false;
             level = null; own = enemy = null;
             if (Application.loadedLevelName == "LevelStub") { loadingArena = false; return; }
             // Passing through the loading screen is fine; any other scene means the player left.
@@ -166,6 +166,7 @@ namespace BadPiggiesVersus
                 try { if (part is TNT) ((TNT)part).Explode(); else if (part is Balloon) ((Balloon)part).Pop(); }
                 finally { applying = false; }
             }
+            else if (!IsHost && type == Msg.Impact) { Vector3 at = new Vector3(r.ReadSingle(), r.ReadSingle(), 0); Shot.Landed(at); ShowImpact(at); }
             else if (!IsHost && type == Msg.Break) BreakJoint(r.ReadUInt16());
         }
 
@@ -232,6 +233,23 @@ namespace BadPiggiesVersus
             applying = true;
             try { c.ActivateAllPoweredParts(); } finally { applying = false; }
         }
+        // Alone in the arena, or hosting: this computer decides what a shot breaks.
+        public bool IsAuthority { get { return IsHost || !Connected; } }
+        public void ShotLanded(Vector3 at, BasePart part, Vector3 direction)
+        {
+            Send(Msg.Impact, delegate(BinaryWriter w) { w.Write(at.x); w.Write(at.y); });
+            ShowImpact(at);
+            if (!Connected || Phase == Phase.Fighting) Damage.Apply(at, part, direction);
+        }
+        private static void ShowImpact(Vector3 at)
+        {
+            EffectManager effects = WPFMonoBehaviour.effectManager;
+            effects.ShowBreakEffect(WPFMonoBehaviour.gameData.m_bangSprite, at + new Vector3(0, 0, -10), Quaternion.AngleAxis(UnityEngine.Random.Range(-30f, 30f), Vector3.forward));
+            effects.CreateParticles(WPFMonoBehaviour.gameData.m_dustParticles, at - Vector3.forward * 2);
+            AudioSource boom = AudioManager.Instance.SpawnOneShotEffect(AudioManager.Instance.CommonAudioCollection.tntExplosion, at);
+            if (boom != null) boom.volume *= 0.35f;
+        }
+
         // TNT and balloons react to collisions, so only the host's collisions count.
         public bool OnBurst(BasePart part, Msg type)
         {
