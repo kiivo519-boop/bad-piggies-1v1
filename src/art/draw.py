@@ -7,20 +7,65 @@ def save(im,name): im.resize((im.width*2//5,im.height*2//5),Image.LANCZOS).save(
 def rr(d,b,r,f,w=12): d.rounded_rectangle(b,r,fill=f,outline=K,width=w)
 def poly(d,p,f,w=12): d.polygon(p,fill=f); d.line(p+[p[0],p[1]],fill=K,width=w,joint='curve')
 G1,G2,G3=(96,100,108,255),(134,139,148,255),(66,69,76,255); L1,L2,L3=(150,200,50,255),(190,232,92,255),(84,150,40,255)
+def lerp(a,b,t): return tuple(int(a[k]+(b[k]-a[k])*t) for k in range(3))
+def shaded(im,shape,stops,outline=12,edge=(44,44,46,255)):
+    """Fills shape(draw, fill) with a vertical gradient and a soft dark outline, like the game's own metal."""
+    mask=Image.new('L',im.size,0); shape(ImageDraw.Draw(mask),255); box=mask.getbbox(); y0,y1=box[1],box[3]
+    g=Image.new('RGBA',im.size); d=ImageDraw.Draw(g)
+    for y in range(y0,y1):
+        t=(y-y0)/max(1,y1-y0-1)*(len(stops)-1); k=min(int(t),len(stops)-2); d.line((0,y,im.width,y),fill=lerp(stops[k],stops[k+1],t-k)+(255,))
+    big=mask.filter(ImageFilter.MaxFilter(outline+1)) if outline else mask
+    im.paste(Image.new('RGBA',im.size,edge),(0,0),big); im.paste(g,(0,0),mask)
+STEEL=[(206,210,214),(150,155,161),(104,108,115)]; DARK=[(130,134,140),(84,88,95),(58,60,66)]; GREEN=[(204,238,110),(150,206,52),(92,152,34)]
+OLIVE=[(176,182,110),(126,134,70),(84,90,46)]; BRASS=[(255,220,120),(226,168,58),(160,104,30)]
+box=lambda b,r: (lambda d,f:d.rounded_rectangle(b,r,fill=f)); ball=lambda b:(lambda d,f:d.ellipse(b,fill=f)); shape=lambda p:(lambda d,f:d.polygon(p,fill=f))
 def gun():
-    im,d=canvas(1.4,1.0); cx=205
-    # base on the frame, white neck
-    d.pieslice((cx-85,205,cx+85,375),180,360,fill=G1,outline=K,width=12)
-    rr(d,(cx-46,190,cx+46,314),14,(236,238,240,255)); d.rectangle((cx+14,204,cx+34,302),fill=(196,200,206,255))
-    d.line((cx-60,312,cx+60,312),fill=K,width=12)
-    # flared back, green body, stepped barrel
-    poly(d,[(28,62),(80,84),(80,176),(28,200)],G1); d.line((44,80,44,182),fill=G2,width=10)
-    rr(d,(70,76,300,184),16,L1); d.rectangle((84,90,286,112),fill=L2); d.rectangle((84,156,286,172),fill=L3)
-    rr(d,(284,64,322,196),10,G1); rr(d,(316,78,352,182),10,G2); rr(d,(346,100,420,160),10,G1); d.rectangle((356,110,410,120),fill=G2)
-    d.ellipse((398,108,430,152),fill=(70,220,250,255),outline=K,width=8)
-    # pivot arm
-    rr(d,(cx-20,120,cx+20,214),10,G3); d.ellipse((cx-42,86,cx+42,170),fill=G1,outline=K,width=12); d.ellipse((cx-20,108,cx+20,148),fill=G2,outline=K,width=6)
+    im,d=canvas(1.5,1.0); cy=160
+    shaded(im,shape([(22,cy-74),(82,cy-50),(82,cy+50),(22,cy+74)]),DARK)
+    shaded(im,box((74,cy-56,318,cy+56),18),GREEN)
+    d.rounded_rectangle((92,cy-44,300,cy-28),8,fill=(232,252,170,255))
+    for x in (120,268): shaded(im,box((x,cy-62,x+26,cy+62),8),STEEL,8)
+    shaded(im,box((310,cy-66,348,cy+66),10),DARK); shaded(im,box((344,cy-46,382,cy+46),10),STEEL); shaded(im,box((376,cy-30,452,cy+30),8),DARK)
+    d.ellipse((430,cy-22,464,cy+22),fill=(44,44,46,255)); d.ellipse((436,cy-14,458,cy+14),fill=(96,232,255,255))
+    shaded(im,ball((198-52,cy-52,198+52,cy+52)),STEEL); shaded(im,ball((198-24,cy-24,198+24,cy+24)),DARK,6)
+    return im.crop((0,0,480,320))
+def mortar():
+    im,d=canvas(1.5,1.0); cy=160
+    shaded(im,box((44,cy-62,150,cy+62),34),DARK); shaded(im,box((120,cy-52,404,cy+52),12),OLIVE)
+    d.rounded_rectangle((140,cy-42,386,cy-28),6,fill=(214,218,150,255))
+    for x in (168,300): shaded(im,box((x,cy-62,x+30,cy+62),8),DARK,8)
+    shaded(im,box((392,cy-72,444,cy+72),12),STEEL); d.ellipse((426,cy-50,462,cy+50),fill=(44,44,46,255)); d.ellipse((434,cy-38,456,cy+38),fill=(20,20,22,255))
+    shaded(im,ball((228-50,cy-50,228+50,cy+50)),STEEL); shaded(im,ball((228-22,cy-22,228+22,cy+22)),DARK,6)
     return im
+def shell():
+    im,d=canvas(0.7,0.7); shaded(im,shape([(20,70),(66,96),(66,128),(20,154)]),DARK,8); shaded(im,box((50,72,140,152),12),OLIVE,10); shaded(im,ball((92,72,208,152)),[(255,150,110),(214,60,40),(140,24,20)],10); shaded(im,box((104,66,124,158),4),BRASS,6); return im
+def plate():
+    # Half of a door: slides away from the middle. The striped edge is where the halves meet.
+    im,d=canvas(0.44,0.5); W,H=im.size; shaded(im,box((12,8,W-12,H-8),12),[(168,172,178),(138,142,148),(116,120,127)],12)
+    m=Image.new('L',im.size,0); ImageDraw.Draw(m).rectangle((20,H-52,W-20,H-16),fill=255); st=Image.new('RGBA',im.size,(246,196,40,255)); q=ImageDraw.Draw(st)
+    for x in range(-60,W+60,48): q.polygon([(x,H),(x+24,H),(x+64,H-60),(x+40,H-60)],fill=(44,44,46,255))
+    im.paste(st,(0,0),m)
+    for x in (34,W-34): d.ellipse((x-8,26,x+8,42),fill=(84,88,94,255)); d.ellipse((x-6,24,x+2,32),fill=(220,224,228,255))
+    d.line((34,64,W-34,64),fill=(104,108,114,255),width=6); d.line((34,72,W-34,72),fill=(196,200,205,255),width=5); return im
+def door():
+    im,_=canvas(1,1); h=plate(); im.alpha_composite(h,((U-h.width)//2,0)); im.alpha_composite(h.transpose(Image.FLIP_TOP_BOTTOM),((U-h.width)//2,U//2)); return im
+def disc():
+    im,d=canvas(1,1); shaded(im,ball((14,14,306,306)),[(150,216,72),(122,196,54),(112,178,48)],14,(74,110,34,255))
+    m=Image.new('L',im.size,0); q=ImageDraw.Draw(m); q.ellipse((22,22,298,298),fill=255); q.ellipse((-60,-150,420,190),fill=0); im.paste(Image.new('RGBA',im.size,(110,172,50,255)),(0,0),m)
+    d.ellipse((186,38,232,62),fill=(244,252,226,255)); return im
+def glyph(points): 
+    im=Image.new('RGBA',(U,U),(255,255,255,0)); d=ImageDraw.Draw(im); points(d); return im
+WH=(255,255,255,255)
+def gun_glyph(d):
+    d.polygon([(20,104),(62,122),(62,198),(20,216)],fill=WH); d.rounded_rectangle((72,118,200,202),12,fill=WH); d.rounded_rectangle((210,110,232,210),6,fill=WH); d.rounded_rectangle((242,136,300,184),8,fill=WH)
+    d.ellipse((108,132,164,188),fill=(255,255,255,0)); d.ellipse((120,144,152,176),fill=WH)
+def mortar_glyph(d):
+    d.polygon([(66,214),(108,256),(232,132),(190,90)],fill=WH); d.polygon([(178,64),(258,144),(276,126),(196,46)],fill=WH); d.ellipse((34,196,126,288),fill=WH)
+    d.arc((120,20,330,230),200,250,fill=(255,255,255,0),width=2); d.ellipse((246,26,286,66),fill=WH)
+def track_glyph(d):
+    d.rounded_rectangle((18,92,302,228),68,outline=WH,width=26)
+    for x in (92,160,228): d.ellipse((x-24,136,x+24,184),fill=WH)
+    for x in range(78,250,34): d.rectangle((x,72,x+18,88),fill=WH); d.rectangle((x,232,x+18,248),fill=WH)
 def lever(up):
     # Steel plate with a slot and a red handle: up = forward, down = reverse.
     im,d=canvas(1,1); B=(26,26,294,294)
@@ -67,25 +112,22 @@ def lever_glyph():
     im=Image.new('RGBA',(U,U),(255,255,255,0)); d=ImageDraw.Draw(im); w=(255,255,255,255)
     d.rounded_rectangle((60,30,260,112),18,fill=w); d.polygon([(118,128),(202,128),(194,196),(126,196)],fill=w)
     d.line([(126,214),(134,290),(186,290),(194,214)],fill=w,width=18,joint='curve'); return im
-def white(im):  # button glyph in the game's flat white style
-    a=im.split()[3].point(lambda v:255 if v>90 else 0); lum=im.convert('L').point(lambda v:0 if v<60 else 255)
-    from PIL import ImageChops
-    glyph=ImageChops.multiply(a,lum); out=Image.new('RGBA',im.size,(255,255,255,0)); out.putalpha(glyph); return out
 def square(im):
     s=max(im.size); o=Image.new('RGBA',(s,s),(0,0,0,0)); o.alpha_composite(im,((s-im.width)//2,(s-im.height)//2)); return o.resize((U,U),Image.LANCZOS)
-g=gun(); save(g,'gun'); save(square(g),'gun_icon'); save(square(white(g)),'gun_button')
+g=gun(); save(g,'gun'); save(square(g),'gun_icon'); save(glyph(gun_glyph),'gun_button')
+m=mortar(); save(m,'mortar'); save(square(m.rotate(0)).rotate(40,Image.BICUBIC),'mortar_icon'); save(glyph(mortar_glyph),'mortar_button'); save(shell(),'shell')
+save(plate(),'plate'); save(door(),'door_icon'); save(disc(),'disc')
 a,b=lever(True),lever(False); save(a,'gear'); save(b,'gear_back'); save(lever_glyph(),'gear_button')
 for i in range(3): save(track(i),'track%d'%i)
-t=track(0,2); save(square(t),'track_icon'); save(square(white(t)),'track_button')
+t=track(0,2); save(square(t),'track_icon'); save(glyph(track_glyph),'track_button')
 im=Image.new('RGBA',(320,320),(0,0,0,0)); px=im.load()
 for y in range(320):
     for x in range(320):
         q=math.hypot(x-160,y-160)/160
-        if q<1:
-            k=(1-q)**1.6; core=max(0,1-q*2.6); px[x,y]=(int(40+215*core),int(210+45*core),255,int(255*min(1,k*1.9)))
+        if q<1: k=(1-q)**1.6; core=max(0,1-q*2.6); px[x,y]=(int(40+215*core),int(210+45*core),255,int(255*min(1,k*1.9)))
 save(im,'shot')
-s=Image.new('RGBA',(1100,560),(60,80,120,255)); x=10
-for n in ('gun','gear','gear_back','track1'): i=Image.open(OUT+'/'+n+'.png'); s.alpha_composite(i,(x,20)); x+=i.width+20
+s=Image.new('RGBA',(1500,480),(96,150,200,255)); x=10
+for n in ('gun','mortar','shell','plate','door_icon','disc','gear','track1'): i=Image.open(OUT+'/'+n+'.png'); s.alpha_composite(i,(x,20)); x+=i.width+16
 x=10
-for n in ('gun_icon','track_icon','gun_button','gear_button','track_button','shot'): i=Image.open(OUT+'/'+n+'.png'); s.alpha_composite(i,(x,220)); x+=i.width+20
-s.resize((1650,840)).crop((0,0,1650,560)).save(os.environ['SHEET'])
+for n in ('gun_icon','mortar_icon','track_icon','gun_button','mortar_button','gear_button','track_button','shot'): i=Image.open(OUT+'/'+n+'.png'); s.alpha_composite(i,(x,240)); x+=i.width+16
+s.save(os.environ['SHEET'])

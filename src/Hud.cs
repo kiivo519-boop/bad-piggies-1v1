@@ -11,8 +11,9 @@ namespace BadPiggiesVersus
     {
         private const string DefaultArena = "S-F";
         // Where the two vehicles stand, measured from the sandbox's own starting place.
-        private static float LeftOffset(string arena) { return arena == "S-F" ? 38 : 0; }
-        private static float RightOffset(string arena) { return arena == "S-F" ? 64 : 26; }
+        private static readonly string[] SpawnNames = { "NEAR", "MIDDLE", "FAR", "HILL" };
+        private static readonly float[] SpawnLeft = { 38, 36, 36, 78 }, SpawnRight = { 64, 88, 114, 186 };
+        private int spawn = 1; private bool solidDebris;
 
         private sealed class Label
         {
@@ -20,7 +21,7 @@ namespace BadPiggiesVersus
             public void Set(string text) { if (Front.text != text) { Front.text = text; Back.text = text; } }
         }
         private Font font;
-        private Label banner, status, score, menuHint, menuAddress;
+        private Label banner, status, score, scoreYou, scoreRival, debrisLabel, spawnLabel, menuHint, menuAddress, typedAddress;
         private float bannerUntil; private string bannerText = "";
         private GameObject menuButton, page, menuNode;
         private bool pageOpen, tidied;
@@ -28,7 +29,7 @@ namespace BadPiggiesVersus
 
         private void HudReset()
         {
-            banner = status = score = menuHint = menuAddress = null;
+            settingsMenu = null; typedAddress = null; banner = status = score = scoreYou = scoreRival = debrisLabel = spawnLabel = menuHint = menuAddress = null;
             menuButton = page = menuNode = null; pageOpen = tidied = false;
         }
         private void Announce(string text, float seconds) { bannerText = text; bannerUntil = Time.realtimeSinceStartup + seconds; Log("ANNOUNCE " + text); }
@@ -39,6 +40,24 @@ namespace BadPiggiesVersus
             if (font == null) font = (Font)Resources.Load("Localization/Fonts/CCBattleCryRegular", typeof(Font));
             if (font == null) font = Localizer.Instance.EnglishFont;
             return font;
+        }
+        // That font has no 4, 7, 8 or 9. The one on the part counters has all digits.
+        private Font digits;
+        private Font DigitFont()
+        {
+            if (digits != null) return digits;
+            foreach (Font f in (Font[])Resources.FindObjectsOfTypeAll(typeof(Font)))
+            {
+                bool all = true; foreach (char c in "0123456789.") all &= f.HasCharacter(c);
+                if (all && (digits == null || f.name.StartsWith("CCBattleCry"))) digits = f;
+            }
+            Log("DIGITS " + (digits == null ? "none" : digits.name));
+            return digits == null ? GameFont() : digits;
+        }
+        private static void UseFont(Label label, Font f)
+        {
+            foreach (TextMesh t in new TextMesh[] { label.Front, label.Back })
+            { Color c = t.renderer.material.color; t.font = f; t.renderer.material = f.material; t.renderer.material.color = c; }
         }
         private static Camera HudCamera()
         { GameObject o = GameObject.FindWithTag("HUDCamera"); return o == null ? null : o.camera; }
@@ -76,16 +95,25 @@ namespace BadPiggiesVersus
             {
                 banner = Text(null, HudPoint(0.5f, 0.66f, 1.5f), TextSize * 2.4f, Color.white);
                 status = Text(null, HudPoint(0.5f, 0.895f, 1.5f), TextSize * 0.8f, Color.white);
-                score = Text(null, HudPoint(0.5f, 0.955f, 1.5f), TextSize * 1.2f, new Color(1, 0.87f, 0.2f));
+                Color gold = new Color(1, 0.87f, 0.2f);
+                score = Text(null, HudPoint(0.5f, 0.955f, 1.5f), TextSize * 1.2f, gold); UseFont(score, DigitFont());
+                scoreYou = Text(null, HudPoint(0.5f, 0.955f, 1.5f) + Vector3.left * 3.4f, TextSize * 1.2f, gold);
+                scoreRival = Text(null, HudPoint(0.5f, 0.955f, 1.5f) + Vector3.right * 3.8f, TextSize * 1.2f, gold);
             }
             if (!buttonsReady) buttonsReady = ModParts.AddButtons(); else ModParts.TickButtons();
             if (!zoomed) zoomed = FitGrid();
             banner.Set(Time.realtimeSinceStartup < bannerUntil ? bannerText : "");
-            score.Set(Connected ? "you  " + Score[LocalSide] + " - " + Score[1 - LocalSide] + "  rival" : "");
+            score.Set(Connected ? Score[LocalSide] + " - " + Score[1 - LocalSide] : ""); scoreYou.Set(Connected ? "you" : ""); scoreRival.Set(Connected ? "rival" : "");
             LevelManager.GameState state = level.gameState;
             status.Set(state != LevelManager.GameState.Building ? "" : !Connected ? (Waiting ? "Waiting for rival..." : "Practice")
                 : mine != null ? "Ready! Waiting for rival..." : theirs != null ? "Rival is ready! Press OK" : "Build a machine and press OK");
+            // The arrows that move a machine on the grid sit in the middle while building.
+            float x = state == LevelManager.GameState.Building ? 0.235f : 0.5f;
+            Vector3 top = HudPoint(x, 0.955f, 1.5f);
+            score.Root.transform.position = top; scoreYou.Root.transform.position = top + Vector3.left * 3; scoreRival.Root.transform.position = top + Vector3.right * 3.1f;
+            status.Root.transform.position = HudPoint(x, 0.895f, 1.5f);
             Tidy(state);
+            TickSettings();
         }
         private bool buttonsReady, zoomed;
         // The bigger grid needs a slightly wider look while building.
@@ -119,6 +147,45 @@ namespace BadPiggiesVersus
             }
         }
 
+        // ---- Fight settings on the building screen -------------------------------------------
+        private GameObject settingsMenu;
+        private void TickSettings()
+        {
+            if (settingsMenu == null)
+            {
+                GameObject gui = GameObject.Find("InGameGUI");
+                Transform build = gui == null ? null : gui.transform.FindChild("InGameBuildMenu");
+                if (build == null || !build.gameObject.activeInHierarchy) return;
+                Button source = null;
+                foreach (Button b in build.GetComponentsInChildren<Button>()) if (b.EventToSend == UIEvent.Type.Pause) source = b;
+                if (source == null) return;
+                settingsMenu = new GameObject("VersusSettings"); settingsMenu.transform.parent = build;
+                debrisLabel = SettingButton(source, 0.74f, "ToggleDebris"); spawnLabel = SettingButton(source, 0.57f, "NextSpawn");
+            }
+            debrisLabel.Set("debris\n" + (solidDebris ? "ON" : "OFF")); spawnLabel.Set("spawn\n" + SpawnNames[spawn]);
+        }
+        private Label SettingButton(Button source, float y, string method)
+        {
+            GameObject copy = (GameObject)Instantiate(source.gameObject);
+            Vector3 at = HudPoint(0, y, 1.9f); at.x += 1.75f; at.z = source.transform.position.z;
+            Bind(copy, "Versus" + method, at, 0.85f, method, settingsMenu.transform);
+            ModParts.Dress(copy.GetComponent<Sprite>(), "disc", 3, 3);
+            return Text(copy.transform, at + new Vector3(0, 0, -0.5f), TextSize * 0.62f, Color.white);
+        }
+        public void ToggleDebris() { if (!MayChange()) return; solidDebris = !solidDebris; SaveSettings(); }
+        public void NextSpawn() { if (!MayChange()) return; spawn = (spawn + 1) % SpawnNames.Length; SaveSettings(); }
+        private bool MayChange()
+        {
+            if (IsAuthority) return true;
+            Announce("Host picks this", 1.5f); return false;
+        }
+        private void SaveSettings()
+        { PlayerPrefs.SetInt("VersusDebris", solidDebris ? 1 : 0); PlayerPrefs.SetInt("VersusSpawn", spawn); PlayerPrefs.Save(); SendSettings(); }
+        private void LoadSettings()
+        { solidDebris = PlayerPrefs.GetInt("VersusDebris", 0) == 1; spawn = Mathf.Clamp(PlayerPrefs.GetInt("VersusSpawn", 1), 0, SpawnNames.Length - 1); }
+        private void SendSettings()
+        { if (IsHost) Send(Msg.Settings, delegate(System.IO.BinaryWriter w) { w.Write(solidDebris); w.Write((byte)spawn); }); }
+
         // ---- Main menu -----------------------------------------------------------------------
         private const float TextSize = 0.1f;
         private void TickMenu()
@@ -138,8 +205,8 @@ namespace BadPiggiesVersus
                 else if ((Char.IsDigit(c) || c == '.') && address.Length < 15) { address += c; Problem = ""; }
             }
             if (Input.GetKeyDown(KeyCode.Escape)) { CloseVersusPage(); return; }
-            menuHint.Set(Problem != "" ? Problem : Searching ? "Looking for a friend's fight..." : Waiting && IsHost ? "Waiting... now your friend presses FIND" : Waiting ? "Connecting..." : "One player hosts, the other one finds");
-            menuAddress.Set(address == "" ? "Not found? Type the address here" : address + "   press Enter");
+            menuHint.Set(Problem != "" ? Problem : address != "" && !Waiting && !Searching ? "Press Enter to connect" : Searching ? "Looking for a friend's fight..." : Waiting && IsHost ? "Waiting... now your friend presses FIND" : Waiting ? "Connecting..." : "One player hosts, the other one finds");
+            menuAddress.Set(address == "" ? "Not found? Type the address here" : ""); typedAddress.Set(address);
         }
         private void BuildPage()
         {
@@ -151,6 +218,7 @@ namespace BadPiggiesVersus
             Text(page.transform, new Vector3(0, 7, -12), TextSize * 2.2f, Color.white).Set("1 VS 1");
             menuHint = Text(page.transform, new Vector3(0, -3.2f, -12), TextSize, Color.white);
             menuAddress = Text(page.transform, new Vector3(0, -5.2f, -12), TextSize * 0.8f, new Color(1, 0.87f, 0.2f));
+            typedAddress = Text(page.transform, new Vector3(0, -5.2f, -12), TextSize, new Color(1, 0.87f, 0.2f)); UseFont(typedAddress, DigitFont());
         }
         private GameObject RoundButton(string name, Vector3 position, float scale, string caption, string method, Transform parent)
         {

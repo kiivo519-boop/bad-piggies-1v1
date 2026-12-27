@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace BadPiggiesVersus
 {
-    public enum Msg : byte { Arena = 1, Machine, Start, Touch, Engines, Boom, Pop, Break, State, Result, Back, Surrender, Impact }
+    public enum Msg : byte { Arena = 1, Machine, Start, Touch, Engines, Boom, Pop, Break, State, Result, Back, Surrender, Impact, Shell, Settings }
     public enum Phase { Building, Fighting, Finished }
 
     // Both computers run the game's real physics for both vehicles. The host decides what breaks,
@@ -36,6 +36,7 @@ namespace BadPiggiesVersus
             log = Path.Combine(root, "CoopLogs/versus-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + id.Substring(0, 6) + ".log");
             network = new NetworkSession(id);
             foreach (string arg in Environment.GetCommandLineArgs()) if (arg == "-coop-test-control") testControl = true;
+            LoadSettings();
             Log("START protocol=" + NetworkSession.Protocol + " unity=" + Application.unityVersion);
         }
         public void Log(string text)
@@ -77,7 +78,7 @@ namespace BadPiggiesVersus
                 IsHost = text.IndexOf("player=1") >= 0;
                 Score[0] = Score[1] = 0; mine = theirs = null;
                 if (IsHost && ArenaId == "") ArenaId = DefaultArena;
-                if (IsHost) OpenArena(ArenaId);
+                if (IsHost) { SendSettings(); OpenArena(ArenaId); }
             }
             else if (text.StartsWith("REJECTED")) Problem = text.IndexOf("VERSION") >= 0 ? "Different mod versions" : "This fight is full";
             else if (text.StartsWith("ERROR")) { if (!IsHost) { Waiting = false; Problem = "Could not connect"; } }
@@ -116,7 +117,7 @@ namespace BadPiggiesVersus
         private void OnLevelWasLoaded(int index)
         {
             Log("SCENE " + Application.loadedLevelName);
-            HudReset(); Shot.Clear(); buttonsReady = zoomed = false;
+            HudReset(); Projectile.Clear(); buttonsReady = zoomed = false;
             level = null; own = enemy = null;
             if (Application.loadedLevelName == "LevelStub") { loadingArena = false; return; }
             // Passing through the loading screen is fine; any other scene means the player left.
@@ -129,6 +130,7 @@ namespace BadPiggiesVersus
             BinaryReader r = new BinaryReader(new MemoryStream(data));
             Msg type = (Msg)r.ReadByte();
             if (type == Msg.Arena && !IsHost) { OpenArena(r.ReadString()); return; }
+            if (type == Msg.Settings && !IsHost) { solidDebris = r.ReadBoolean(); spawn = Mathf.Clamp(r.ReadByte(), 0, SpawnNames.Length - 1); return; }
             if (type == Msg.Machine)
             {
                 List<PartRow> rows = Arena.ReadRows(r);
@@ -166,7 +168,12 @@ namespace BadPiggiesVersus
                 try { if (part is TNT) ((TNT)part).Explode(); else if (part is Balloon) ((Balloon)part).Pop(); }
                 finally { applying = false; }
             }
-            else if (!IsHost && type == Msg.Impact) { Vector3 at = new Vector3(r.ReadSingle(), r.ReadSingle(), 0); Shot.Landed(at); ShowImpact(at); }
+            else if (!IsHost && type == Msg.Impact) { Vector3 at = new Vector3(r.ReadSingle(), r.ReadSingle(), 0); bool heavy = r.ReadBoolean(); Projectile.Landed(at, heavy); ShowImpact(at, heavy); }
+            else if (!IsHost && type == Msg.Shell)
+            {
+                int index = r.ReadUInt16(); Vector3 from = new Vector3(r.ReadSingle(), r.ReadSingle(), 0), v = new Vector3(r.ReadSingle(), r.ReadSingle(), 0);
+                ShowShell(index < parts.Count ? parts[index] : null, from, v);
+            }
             else if (!IsHost && type == Msg.Break) BreakJoint(r.ReadUInt16());
         }
 
@@ -235,19 +242,33 @@ namespace BadPiggiesVersus
         }
         // Alone in the arena, or hosting: this computer decides what a shot breaks.
         public bool IsAuthority { get { return IsHost || !Connected; } }
-        public void ShotLanded(Vector3 at, BasePart part, Vector3 direction)
+        public void ShotLanded(Vector3 at, BasePart part, Vector3 direction, bool heavy)
         {
-            Send(Msg.Impact, delegate(BinaryWriter w) { w.Write(at.x); w.Write(at.y); });
-            ShowImpact(at);
-            if (!Connected || Phase == Phase.Fighting) Damage.Apply(at, part, direction);
+            Send(Msg.Impact, delegate(BinaryWriter w) { w.Write(at.x); w.Write(at.y); w.Write(heavy); });
+            ShowImpact(at, heavy);
+            if (!Connected || Phase == Phase.Fighting) Damage.Apply(at, part, direction, heavy);
         }
-        private static void ShowImpact(Vector3 at)
+        public void ShellFired(BasePart mortar, Vector3 from, Vector3 v)
+        {
+            int index = Mathf.Max(0, IndexOf(mortar));
+            Send(Msg.Shell, delegate(BinaryWriter w) { w.Write((ushort)index); w.Write(from.x); w.Write(from.y); w.Write(v.x); w.Write(v.y); });
+            ShowShell(mortar, from, v);
+        }
+        private static void ShowShell(BasePart mortar, Vector3 from, Vector3 v)
+        {
+            Projectile.Launch(mortar, from, v, true);
+            AudioSource shot = AudioManager.Instance.SpawnOneShotEffect(AudioManager.Instance.CommonAudioCollection.tntExplosion, from);
+            if (shot != null) { shot.volume *= 0.4f; shot.pitch = 1.6f; }
+            WPFMonoBehaviour.effectManager.CreateParticles(WPFMonoBehaviour.gameData.m_dustParticles, from + v.normalized * 0.8f - Vector3.forward * 2);
+        }
+        private static void ShowImpact(Vector3 at, bool heavy)
         {
             EffectManager effects = WPFMonoBehaviour.effectManager;
             effects.ShowBreakEffect(WPFMonoBehaviour.gameData.m_bangSprite, at + new Vector3(0, 0, -10), Quaternion.AngleAxis(UnityEngine.Random.Range(-30f, 30f), Vector3.forward));
             effects.CreateParticles(WPFMonoBehaviour.gameData.m_dustParticles, at - Vector3.forward * 2);
             AudioSource boom = AudioManager.Instance.SpawnOneShotEffect(AudioManager.Instance.CommonAudioCollection.tntExplosion, at);
-            if (boom != null) boom.volume *= 0.35f;
+            if (boom != null) boom.volume *= heavy ? 0.8f : 0.35f;
+            if (heavy) effects.CreateParticles(WPFMonoBehaviour.gameData.GetPart(BasePart.PartType.TNT).GetComponent<TNT>().smokeCloud, at - Vector3.forward * 12);
         }
 
         // TNT and balloons react to collisions, so only the host's collisions count.

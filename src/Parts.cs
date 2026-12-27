@@ -10,8 +10,8 @@ namespace BadPiggiesVersus
     // joints, engines, buttons and saves treat them like any other part.
     public static class ModParts
     {
-        public const BasePart.PartType Gun = (BasePart.PartType)42, Gear = (BasePart.PartType)43, Track = (BasePart.PartType)44;
-        public const int Last = 44;
+        public const BasePart.PartType Gun = (BasePart.PartType)42, Gear = (BasePart.PartType)43, Track = (BasePart.PartType)44, Mortar = (BasePart.PartType)45, Door = (BasePart.PartType)46;
+        public const int Last = 46;
         private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         private static readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();
         private static GameObject shelf;
@@ -25,7 +25,13 @@ namespace BadPiggiesVersus
             using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name + ".png"))
             { data = new byte[s.Length]; int at = 0; while (at < data.Length) at += s.Read(data, at, data.Length - at); }
             Texture2D texture = new Texture2D(2, 2, TextureFormat.ARGB32, true);
-            texture.LoadImage(data); texture.wrapMode = TextureWrapMode.Clamp; texture.filterMode = FilterMode.Bilinear;
+            texture.LoadImage(data);
+            // The game blends sprites with premultiplied colours; plain PNG colours give ragged edges.
+            Color32[] pixels = texture.GetPixels32();
+            for (int i = 0; i < pixels.Length; i++)
+            { Color32 c = pixels[i]; c.r = (byte)(c.r * c.a / 255); c.g = (byte)(c.g * c.a / 255); c.b = (byte)(c.b * c.a / 255); pixels[i] = c; }
+            texture.SetPixels32(pixels); texture.Apply(true);
+            texture.wrapMode = TextureWrapMode.Clamp; texture.filterMode = FilterMode.Bilinear;
             UnityEngine.Object.DontDestroyOnLoad(texture);
             // The shader of the game's own part sprites.
             m = new Material(GameManager.Instance.gameData.GetPart(BasePart.PartType.WoodenFrame).renderer.sharedMaterial.shader);
@@ -70,9 +76,11 @@ namespace BadPiggiesVersus
             if (shelf != null) return;
             shelf = new GameObject("VersusParts"); shelf.SetActive(false); UnityEngine.Object.DontDestroyOnLoad(shelf);
             Add<GunPart>(data, Gun, "gun_icon"); Add<GearPart>(data, Gear, "gear"); Add<TrackPart>(data, Track, "track_icon");
+            Add<MortarPart>(data, Mortar, "mortar_icon"); Add<DoorPart>(data, Door, "door_icon");
             // The pig has an opinion about every part it sees placed.
             Dictionary<BasePart.PartType, GameData.PartReaction> moods = (Dictionary<BasePart.PartType, GameData.PartReaction>)typeof(GameData).GetField("m_partReactions", Hidden).GetValue(data);
             moods[Gun] = new GameData.PartReaction(20, 15); moods[Gear] = new GameData.PartReaction(8, 0); moods[Track] = new GameData.PartReaction(15, 0);
+            moods[Mortar] = new GameData.PartReaction(20, 20); moods[Door] = new GameData.PartReaction(5, 0);
         }
         private static void Add<T>(GameData data, BasePart.PartType type, string icon) where T : ModPart
         {
@@ -89,7 +97,7 @@ namespace BadPiggiesVersus
         public static void Order(Dictionary<BasePart.PartType, int> order)
         {
             // Right after the pig, frames and wheels, where they are easy to find.
-            order[Gun] = -3; order[Gear] = -2; order[Track] = -1;
+            order[Gun] = -5; order[Mortar] = -4; order[Door] = -3; order[Gear] = -2; order[Track] = -1;
         }
 
         public static float Tnt(string field)
@@ -113,6 +121,8 @@ namespace BadPiggiesVersus
             if (source == null) return false;
             AddButton(buttons, source, Gun, BasePart.Direction.Right, "gun_button", 1);
             AddButton(buttons, source, Gun, BasePart.Direction.Left, "gun_button", -1);
+            AddButton(buttons, source, Mortar, BasePart.Direction.Right, "mortar_button", 1);
+            AddButton(buttons, source, Mortar, BasePart.Direction.Left, "mortar_button", -1);
             AddButton(buttons, source, Gear, BasePart.Direction.Right, "gear_button", 1);
             AddButton(buttons, source, Track, BasePart.Direction.Right, "track_button", 1);
             return true;
@@ -261,144 +271,6 @@ namespace BadPiggiesVersus
             picture.sharedMaterial = ModParts.Art("track" + frame);
             if (on && sound == null) sound = AudioManager.Instance.SpawnCombinedLoopingEffect(AudioManager.Instance.CommonAudioCollection.motorWheelLoop, transform).audio;
             if (sound != null) sound.volume = on ? 0.35f : 0;
-        }
-    }
-
-    // The alien gun. One shot knocks one wooden part off; metal and the pig's own frame need more.
-    public sealed class GunPart : ModPart
-    {
-        public const float Reload = 2.5f;
-        private float ready;
-        public override void Setup()
-        {
-            m_mass = 1; m_autoAlign = AutoAlignType.FlipVertically; m_interactiveRadius = 0.6f;
-            m_jointConnectionType = JointConnectionType.Target; m_jointConnectionDirection = JointConnectionDirection.Down;
-            m_jointConnectionStrength = JointConnectionStrength.High;
-            gameObject.AddComponent<BoxCollider>().size = new Vector3(0.9f, 0.9f, 1);
-            ModParts.Quad("gun", 1.4f, 1, transform, Vector3.zero);
-        }
-        public override Direction EffectDirection() { return m_flipped ? Direction.Left : Direction.Right; }
-        public override bool CanBeEnabled() { return true; }
-        public override bool HasOnOffToggle() { return false; }
-        public override bool IsEnabled() { return Time.time < ready; } // Green button while reloading.
-        public override bool ValidatePart() { return contraption.CanConnectTo(this, Direction.Down); }
-        protected override void OnTouch()
-        {
-            Match m = Match.Current;
-            // The client hears about shots over the network, so its clock may run a little behind.
-            if (m == null || Time.time < ready - (m.IsAuthority ? 0 : 0.6f)) return;
-            ready = Time.time + Reload;
-            Vector3 forward = Aim();
-            Shot.Fire(this, transform.position + transform.up * 0.17f, forward);
-            if (rigidbody != null && m.IsAuthority) rigidbody.AddForce(-forward * 2, ForceMode.Impulse);
-            AudioManager.Instance.SpawnOneShotEffect(AudioManager.Instance.CommonAudioCollection.springBoxingGloveShoot, transform.position);
-        }
-        // The barrel follows the opponent's pig, but only a little: the vehicle still has to face it.
-        private const float MaxTurn = 15;
-        private Vector3 Aim()
-        {
-            Vector3 forward = transform.right; forward.z = 0; forward.Normalize();
-            BasePart prey = Match.Current == null ? null : Match.Current.OpponentOf(this);
-            if (prey == null) return forward;
-            Vector3 to = prey.transform.position - transform.position; to.z = 0;
-            float turn = Vector3.Angle(forward, to) * (Vector3.Cross(forward, to).z < 0 ? -1 : 1);
-            // Something far off to the side or behind is not a target.
-            if (Mathf.Abs(turn) > 45) return forward;
-            return Quaternion.AngleAxis(Mathf.Clamp(turn, -MaxTurn, MaxTurn), Vector3.forward) * forward;
-        }
-        private void Update()
-        {
-            if (!Live) return;
-            // Barrel kicks back and creeps forward again while reloading.
-            float left = Mathf.Clamp01((ready - Time.time) / Reload);
-            Transform picture = transform.FindChild("Visualization");
-            picture.localPosition = new Vector3(-0.22f * left * left, 0, 0);
-            Vector3 aim = transform.InverseTransformDirection(Aim());
-            picture.localRotation = Quaternion.Slerp(picture.localRotation, Quaternion.AngleAxis(Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg, Vector3.forward), Time.deltaTime * 8);
-        }
-    }
-
-    public sealed class Shot : MonoBehaviour
-    {
-        private const float Speed = 24, Life = 1.5f;
-        private static readonly List<Shot> flying = new List<Shot>();
-        private GunPart gun; private Vector3 velocity; private float born; private bool waiting;
-
-        public static void Fire(GunPart gun, Vector3 from, Vector3 direction)
-        {
-            GameObject o = new GameObject("VersusShot");
-            from.z = -1; o.transform.position = from;
-            Shot shot = o.AddComponent<Shot>(); shot.gun = gun; shot.velocity = direction * Speed; shot.born = Time.time;
-            ModParts.Quad("shot", 0.8f, 0.8f, o.transform, Vector3.zero);
-            TrailRenderer trail = o.AddComponent<TrailRenderer>();
-            trail.sharedMaterial = ModParts.Art("shot"); trail.time = 0.18f; trail.startWidth = 0.45f; trail.endWidth = 0;
-            flying.Add(shot);
-        }
-        public static void Clear() { foreach (Shot s in flying.ToArray()) if (s != null) Destroy(s.gameObject); flying.Clear(); }
-        // The host says where a shot landed: remove the matching one here.
-        public static void Landed(Vector3 at)
-        {
-            Shot best = null; float nearest = 12;
-            foreach (Shot s in flying) if (s != null) { Vector3 d = s.transform.position - at; d.z = 0; if (d.magnitude < nearest) { nearest = d.magnitude; best = s; } }
-            if (best != null) Destroy(best.gameObject);
-        }
-        private void OnDestroy() { flying.Remove(this); }
-        private void FixedUpdate()
-        {
-            if (Time.time - born > Life) { Destroy(gameObject); return; }
-            if (waiting) return;
-            Vector3 from = transform.position, step = velocity * Time.fixedDeltaTime; from.z = 0;
-            RaycastHit[] hits = Physics.RaycastAll(from, step.normalized, step.magnitude);
-            Array.Sort(hits, delegate(RaycastHit a, RaycastHit b) { return a.distance.CompareTo(b.distance); });
-            foreach (RaycastHit hit in hits)
-            {
-                if (hit.collider.isTrigger) continue;
-                BasePart part = Damage.PartOf(hit.collider);
-                if (part != null && part == gun) continue;
-                Vector3 at = hit.point; at.z = -1; transform.position = at;
-                if (Match.Current != null && Match.Current.IsAuthority) { Match.Current.ShotLanded(hit.point, part, velocity.normalized); Destroy(gameObject); }
-                else { waiting = true; foreach (Renderer r in GetComponentsInChildren<Renderer>()) r.enabled = false; }
-                return;
-            }
-            transform.position += step;
-        }
-    }
-
-    public static class Damage
-    {
-        private static readonly Dictionary<BasePart, int> hits = new Dictionary<BasePart, int>();
-        public static void Reset() { hits.Clear(); }
-        public static BasePart PartOf(Collider c)
-        {
-            for (Transform t = c.transform; t != null; t = t.parent) { BasePart p = t.GetComponent<BasePart>(); if (p != null) return p; }
-            return null;
-        }
-        public static int Armor(BasePart part)
-        {
-            int armor = 1;
-            BasePart.PartType t = part.m_partType;
-            if (t == BasePart.PartType.MetalFrame || t == BasePart.PartType.MetalWing || t == BasePart.PartType.MetalTail || t == ModParts.Track) armor++;
-            if (t == BasePart.PartType.Pig || (part.enclosedPart != null && part.enclosedPart.m_partType == BasePart.PartType.Pig)) armor++;
-            return armor;
-        }
-        public static void Apply(Vector3 at, BasePart part, Vector3 direction)
-        {
-            List<Rigidbody> pushed = new List<Rigidbody>();
-            foreach (Collider c in Physics.OverlapSphere(at, 1.3f))
-            {
-                Rigidbody body = c.attachedRigidbody;
-                if (body == null || body.isKinematic || pushed.Contains(body)) continue;
-                pushed.Add(body);
-                Vector3 away = body.position - at; away.z = 0;
-                // A little nudge against light parts, never enough to throw a whole vehicle over.
-                body.AddForce((away.normalized + direction).normalized * 2.5f * Mathf.Min(1, body.mass), ForceMode.Impulse);
-            }
-            if (part == null) return;
-            if (part is TNT) { ((TNT)part).Explode(); return; }
-            if (part.enclosedPart is TNT) { ((TNT)part.enclosedPart).Explode(); return; }
-            if (part is Balloon) { ((Balloon)part).Pop(); return; }
-            int count; hits.TryGetValue(part, out count); hits[part] = ++count;
-            if (count >= Armor(part)) { hits[part] = 0; Arena.Detach(part); }
         }
     }
 }

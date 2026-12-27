@@ -36,7 +36,7 @@ namespace BadPiggiesVersus
             {
                 level.constructionUI.CancelDrag();
                 if (level.gameState != LevelManager.GameState.Building) level.SetGameState(LevelManager.GameState.Building);
-                Vector3 leftPosition = Place(origin, LeftOffset(ArenaId)), rightPosition = Place(origin, RightOffset(ArenaId));
+                Vector3 leftPosition = Place(origin, SpawnLeft[spawn]), rightPosition = Place(origin, SpawnRight[spawn]);
                 leftMachine = Arena.Build(left, leftPosition, false);
                 rightMachine = Arena.Build(right, rightPosition, true);
                 // Same order and same random sequence on both computers.
@@ -82,7 +82,7 @@ namespace BadPiggiesVersus
                 if (rightMachine != null) Destroy(rightMachine.gameObject);
                 applying = false;
             }
-            Shot.Clear(); Damage.Reset();
+            Projectile.Clear(); Damage.Reset();
             Phase = Phase.Fighting; winner = -1; started = Time.time; nextSend = 0;
             statesReceived = errorCount = 0; errorSum = errorMax = 0;
             mine = theirs = null;
@@ -138,8 +138,18 @@ namespace BadPiggiesVersus
             return p.y < limits.topLeft.y - limits.size.y || p.x < limits.topLeft.x - limits.size.x * 0.1f || p.x > limits.topLeft.x + limits.size.x * 1.1f;
         }
 
+        // Works in practice runs as well as in fights.
+        private void TickWorld()
+        {
+            if (!InArena || level == null || level.gameState != LevelManager.GameState.Running) return;
+            Contraption mineRunning = level.contraptionRunning;
+            Springs.Tick(mineRunning, IsAuthority); Springs.Tick(enemy, IsAuthority);
+            Debris.Tick(solidDebris, mineRunning, enemy);
+        }
+
         private void TickFight()
         {
+            TickWorld();
             if (Phase == Phase.Building) return;
             if (level == null || own == null) { LeaveFight(); return; }
             if (IsHost)
@@ -251,7 +261,7 @@ namespace BadPiggiesVersus
         }
         private void LeaveFight()
         {
-            Shot.Clear(); Damage.Reset();
+            Projectile.Clear(); Damage.Reset();
             Phase = Phase.Building; own = enemy = null; pigs[0] = pigs[1] = null;
             parts.Clear(); sides.Clear(); indices.Clear(); bodies.Clear(); targets.Clear(); joints.Clear(); broken.Clear();
         }
@@ -261,7 +271,7 @@ namespace BadPiggiesVersus
         {
             if (Phase == Phase.Building || pigs[1 - LocalSide] == null) return box;
             Vector3 p = pigs[1 - LocalSide].transform.position;
-            if (Mathf.Abs(p.x - box.center.x) > 26 || Mathf.Abs(p.y - box.center.y) > 16) return box;
+            if (Mathf.Abs(p.x - box.center.x) > 40 || Mathf.Abs(p.y - box.center.y) > 16) return box;
             Contraption.AddToBoundingBox(ref box, new Vector2(p.x - 1.5f, p.y - 1.5f), new Vector2(p.x + 1.5f, p.y + 1.5f));
             return box;
         }

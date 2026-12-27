@@ -32,6 +32,8 @@ namespace BadPiggiesVersus
         public static bool BlockEngines(Contraption c) { return M != null && M.OnEngines(c); }
         public static bool BlockExplode(TNT part) { return M != null && M.OnBurst(part, Msg.Boom); }
         public static bool BlockPop(Balloon part) { return M != null && M.OnBurst(part, Msg.Pop); }
+        // The game would turn a weapon away from the frame it was just attached to.
+        public static bool KeepFacing(BasePart part) { return part is BracketPart; }
         public static bool InArena() { return M != null && M.InArena; }
         public static int Stock(int type) { return Arena.Stock((BasePart.PartType)type); }
 

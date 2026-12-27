@@ -58,6 +58,24 @@ namespace BadPiggiesVersus
                     EventManager.Send(new GadgetControlEvent((BasePart.PartType)Enum.Parse(typeof(BasePart.PartType), a[1]), (BasePart.Direction)Enum.Parse(typeof(BasePart.Direction), a[2])));
                     break;
                 case "INFO": Info(); break;
+                case "PROBE":
+                {
+                    StringBuilder s = new StringBuilder("PROBE shader=" + GameManager.Instance.gameData.GetPart(BasePart.PartType.WoodenFrame).renderer.sharedMaterial.shader.name);
+                    s.Append(" glyphs="); foreach (char c in "0123456789-+.!?:abcxyzABCXYZ") if (!GameFont().HasCharacter(c)) s.Append(c + " missing ");
+                    for (int l = 0; l < 32; l++) if (LayerMask.LayerToName(l) != "")
+                    { s.Append("\n  layer " + l + " " + LayerMask.LayerToName(l) + " ignores:"); for (int k = 0; k < 32; k++) if (LayerMask.LayerToName(k) != "" && Physics.GetIgnoreLayerCollision(l, k)) s.Append(" " + LayerMask.LayerToName(k)); }
+                    foreach (Collider c in (Collider[])FindObjectsOfType(typeof(Collider))) if (c.gameObject.layer == 2) s.Append("\n  on layer 2: " + c.name + " trigger=" + c.isTrigger);
+                    Vector3 p = level.contraptionProto.transform.position;
+                    s.Append("\n  ground/ceiling"); for (int x = 0; x <= 330; x += 6)
+                    {
+                        RaycastHit up; float g = Arena.Ground(p.x + x, p.y + 4); bool roof = Physics.Raycast(new Vector3(p.x + x, (Single.IsNaN(g) ? p.y : g) + 1, 0), Vector3.up, out up, 80, 1 << LayerMask.NameToLayer("Ground"));
+                        s.Append(" " + x + ":" + (g - p.y).ToString("0") + "/" + (roof ? up.distance.ToString("0") : "-"));
+                    }
+                    Log(s.ToString());
+                    Transform rocket = GameManager.Instance.gameData.GetPart(BasePart.PartType.CokeBottle).transform; StringBuilder w = new StringBuilder(); Walk(w, rocket, 0, 4);
+                    foreach (Sprite q in rocket.GetComponentsInChildren<Sprite>(true)) w.Append("\n sprite " + q.name + " id=" + q.m_id + " local=" + q.transform.localPosition + " rot=" + q.transform.localRotation.eulerAngles);
+                    Log(w.ToString()); break;
+                }
                 case "CLICK":
                 {
                     // The same ray and widget events GuiManager uses for a real mouse click.
@@ -68,6 +86,14 @@ namespace BadPiggiesVersus
                     if (w != null) { w.SendInput(new InputEvent(InputEvent.EventType.Press, at)); w.SendInput(new InputEvent(InputEvent.EventType.Release, at)); }
                     break;
                 }
+                case "SPAWN": spawn = Int32.Parse(a[1]); SaveSettings(); break;
+                case "DEBRIS": solidDebris = a[1] == "1"; SaveSettings(); break;
+                case "TEAR": // Rip every spring apart the way a hard hit does.
+                    foreach (BasePart part in level.contraptionRunning.Parts.ToArray())
+                    { Spring s = part as Spring; if (s == null) continue; ConfigurableJoint j = s.GetComponent<ConfigurableJoint>(); if (j == null) continue; Rigidbody o = j.connectedBody; Destroy(j); o.velocity = new Vector3(35, 25, 0); s.OnJointBreak(0); }
+                    break;
+                case "TYPE": address = a[1]; break;
+                case "SCORE": Score[0] = Int32.Parse(a[1]); Score[1] = Int32.Parse(a[2]); break;
                 case "LAG": testLag = Single.Parse(a[1]) / 1000; break;
                 case "WHERE": Log("WHERE pig=" + level.contraptionRunning.FindPig().transform.position + " tilt=" + level.contraptionRunning.FindPig().rigidbody.velocity + " tntImpulse=" + ModParts.Tnt("impulse") + " tntRadius=" + ModParts.Tnt("radius")); break;
                 case "MESSAGE": GameObject.Find(a[1]).SendMessage(a[2]); break;
